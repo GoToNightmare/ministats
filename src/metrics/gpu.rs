@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::processes::ProcessTable;
 use super::rates::{ProcessRates, Totals};
-use super::{DetailSource, ProcessUsage, Usage};
+use super::{DetailSource, Details, Usage};
 use crate::ffi::core_foundation::CfOwned;
 use crate::ffi::iokit;
 
@@ -66,18 +66,18 @@ pub struct TopProcesses {
 }
 
 impl DetailSource for TopProcesses {
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>> {
+    fn collect(&mut self, process_limit: usize) -> Details {
         let minimum = MIN_LISTED_PERCENT * NANOSECONDS_PER_SECOND_PER_PERCENT;
-        let busiest = self.rates.advance(read_gpu_time(), minimum, limit)?;
-        let table = ProcessTable::read();
-        let usage = busiest
-            .into_iter()
-            .map(|(pid, rate)| ProcessUsage {
-                name: table.name_of(pid),
-                usage: Usage::Percent(rate.inbound / NANOSECONDS_PER_SECOND_PER_PERCENT),
+        let ranked = self.rates.advance(read_gpu_time(), minimum, process_limit);
+        let processes = ranked.map(|ranked| {
+            ranked.into_process_list(&ProcessTable::read(), |rate| {
+                Usage::Percent(rate.inbound / NANOSECONDS_PER_SECOND_PER_PERCENT)
             })
-            .collect();
-        Some(usage)
+        });
+        Details {
+            summary: None,
+            processes,
+        }
     }
 
     fn needs_two_samples(&self) -> bool {

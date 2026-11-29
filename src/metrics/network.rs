@@ -9,7 +9,7 @@ use std::{mem, ptr};
 
 use super::processes::{ProcessTable, run_tool};
 use super::rates::{Baseline, ProcessRates, Totals};
-use super::{DetailSource, ProcessUsage, Throughput, Usage};
+use super::{DetailSource, Details, Throughput, Usage};
 
 /// Processes moving fewer bytes per second than this are left out of the list.
 const MIN_LISTED_BYTES_PER_SECOND: f64 = 500.0;
@@ -167,7 +167,7 @@ pub struct TopProcesses {
 }
 
 impl DetailSource for TopProcesses {
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>> {
+    fn collect(&mut self, process_limit: usize) -> Details {
         let output = run_tool(
             "/usr/bin/nettop",
             &[
@@ -191,18 +191,15 @@ impl DetailSource for TopProcesses {
             process.outbound += bytes.outbound;
         }
 
-        let busiest = self
+        let ranked = self
             .rates
-            .advance(totals, MIN_LISTED_BYTES_PER_SECOND, limit)?;
-        let table = ProcessTable::read();
-        let usage = busiest
-            .into_iter()
-            .map(|(pid, rate)| ProcessUsage {
-                name: table.name_of(pid),
-                usage: Usage::Throughput(rate),
-            })
-            .collect();
-        Some(usage)
+            .advance(totals, MIN_LISTED_BYTES_PER_SECOND, process_limit);
+        let processes =
+            ranked.map(|ranked| ranked.into_process_list(&ProcessTable::read(), Usage::Throughput));
+        Details {
+            summary: None,
+            processes,
+        }
     }
 
     fn needs_two_samples(&self) -> bool {

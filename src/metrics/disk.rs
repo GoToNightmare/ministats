@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::processes::ProcessTable;
 use super::rates::{ProcessRates, Totals};
-use super::{DetailSource, ProcessUsage, Usage};
+use super::{DetailSource, Details, Usage};
 use crate::ffi::core_foundation::finder_free_space;
 
 /// Disk space changes slowly and is the costliest reading, so it is refreshed this often.
@@ -80,24 +80,20 @@ pub struct TopProcesses {
 }
 
 impl DetailSource for TopProcesses {
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>> {
+    fn collect(&mut self, process_limit: usize) -> Details {
         let table = ProcessTable::read();
         let totals = table
             .by_cpu()
             .iter()
             .filter_map(|process| Some((process.pid, read_disk_bytes(process.pid)?)))
             .collect::<HashMap<_, _>>();
-        let busiest = self
+        let ranked = self
             .rates
-            .advance(totals, MIN_LISTED_BYTES_PER_SECOND, limit)?;
-        let usage = busiest
-            .into_iter()
-            .map(|(pid, rate)| ProcessUsage {
-                name: table.name_of(pid),
-                usage: Usage::Throughput(rate),
-            })
-            .collect();
-        Some(usage)
+            .advance(totals, MIN_LISTED_BYTES_PER_SECOND, process_limit);
+        Details {
+            summary: None,
+            processes: ranked.map(|ranked| ranked.into_process_list(&table, Usage::Throughput)),
+        }
     }
 
     fn needs_two_samples(&self) -> bool {

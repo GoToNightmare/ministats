@@ -141,18 +141,44 @@ pub enum Usage {
     Throughput(Throughput),
 }
 
+/// The heaviest processes, and the rest in one figure.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProcessList {
+    /// Biggest first.
+    pub top: Vec<ProcessUsage>,
+    /// The processes that did not fit in `top`, added together. `None` if there are none.
+    pub others: Option<OtherProcesses>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OtherProcesses {
+    pub count: usize,
+    pub usage: Usage,
+}
+
+/// Figures a popup shows above its processes. Only some sections have any.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Summary {
+    /// The load of each CPU core, grouped by kind of core, fastest kind first.
+    CoreGroups(Vec<cpu::CoreGroup>),
+    /// What the memory in use is made of.
+    Memory(memory::MemoryBreakdown),
+}
+
+/// Everything a popup shows below its title, as collected at one moment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Details {
+    /// `None` for sections without a summary, and while one is waiting for a second sample.
+    pub summary: Option<Summary>,
+    /// `None` while a rate is still waiting for its second sample.
+    pub processes: Option<ProcessList>,
+}
+
 /// Where a section's popup gets what it shows. Each section has its own, and it is only asked
 /// while the popup is open.
 pub trait DetailSource {
-    /// The heaviest processes, biggest first, at most `limit` of them. `None` while a rate is
-    /// still waiting for its second sample.
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>>;
-
-    /// The load of each CPU core, grouped by kind of core, fastest kind first. `None` for every
-    /// section but CPU, and while waiting for a second sample.
-    fn core_groups(&mut self) -> Option<Vec<cpu::CoreGroup>> {
-        None
-    }
+    /// Collects what the popup shows right now, listing at most `process_limit` processes.
+    fn collect(&mut self, process_limit: usize) -> Details;
 
     /// Whether anything here is a rate, which needs two samples a moment apart before it can
     /// show a number.
@@ -165,27 +191,9 @@ pub fn detail_source(kind: Kind) -> Box<dyn DetailSource> {
     match kind {
         Kind::Cpu => Box::new(cpu::CpuDetails::new()),
         Kind::Gpu => Box::new(gpu::TopProcesses::default()),
-        Kind::Memory => Box::new(memory::TopProcesses),
+        Kind::Memory => Box::new(memory::MemoryDetails::new()),
         Kind::Disk => Box::new(disk::TopProcesses::default()),
         Kind::Network => Box::new(network::TopProcesses::default()),
-    }
-}
-
-/// Everything a popup shows below its title, as collected at one moment.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Details {
-    /// See [`DetailSource::core_groups`].
-    pub core_groups: Option<Vec<cpu::CoreGroup>>,
-    /// See [`DetailSource::top_processes`].
-    pub processes: Option<Vec<ProcessUsage>>,
-}
-
-impl Details {
-    pub fn collect(source: &mut dyn DetailSource, process_limit: usize) -> Self {
-        Details {
-            core_groups: source.core_groups(),
-            processes: source.top_processes(process_limit),
-        }
     }
 }
 

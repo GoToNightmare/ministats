@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::process_list::MAX_ROWS;
 use super::sections::section_view;
-use crate::metrics::{Details, Kind, Reading, Sampler, detail_source};
+use crate::metrics::{Kind, Reading, Sampler, detail_source};
 
 /// Rates need two samples; this is the pause between them.
 const RATE_WINDOW: Duration = Duration::from_secs(1);
@@ -27,10 +27,10 @@ pub fn print_reading() {
 /// Prints what the popup of one section shows.
 pub fn print_details(kind: Kind) {
     let mut source = detail_source(kind);
-    let mut details = Details::collect(source.as_mut(), MAX_ROWS);
+    let mut details = source.collect(MAX_ROWS);
     if source.needs_two_samples() {
         thread::sleep(RATE_WINDOW);
-        details = Details::collect(source.as_mut(), MAX_ROWS);
+        details = source.collect(MAX_ROWS);
     }
 
     let section = section_view(kind);

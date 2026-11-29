@@ -4,14 +4,17 @@
 use std::ffi::CStr;
 use std::ptr;
 
-pub fn read_u32(name: &CStr) -> Option<u32> {
-    let mut bytes = [0u8; 4];
-    (read(name, &mut bytes)? == bytes.len()).then(|| u32::from_ne_bytes(bytes))
-}
-
-pub fn read_u64(name: &CStr) -> Option<u64> {
+/// Reads a whole number. The kernel publishes some as 4 bytes and some as 8; both are read.
+pub fn read_unsigned(name: &CStr) -> Option<u64> {
     let mut bytes = [0u8; 8];
-    (read(name, &mut bytes)? == bytes.len()).then(|| u64::from_ne_bytes(bytes))
+    match read(name, &mut bytes)? {
+        4 => {
+            let (low, _) = bytes.split_at(4);
+            Some(u64::from(u32::from_ne_bytes(low.try_into().ok()?)))
+        }
+        8 => Some(u64::from_ne_bytes(bytes)),
+        _ => None,
+    }
 }
 
 pub fn read_string(name: &CStr) -> Option<String> {
@@ -44,16 +47,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_numbers_and_strings() {
-        assert!(read_u64(c"hw.memsize").is_some_and(|bytes| bytes > 0));
-        assert!(read_u32(c"hw.logicalcpu").is_some_and(|cores| cores > 0));
+    fn reads_numbers_of_either_size_and_strings() {
+        // `hw.memsize` is 8 bytes and `hw.logicalcpu` is 4.
+        assert!(read_unsigned(c"hw.memsize").is_some_and(|bytes| bytes > 1 << 30));
+        assert!(read_unsigned(c"hw.logicalcpu").is_some_and(|cores| (1..4096).contains(&cores)));
         assert!(read_string(c"kern.ostype").is_some_and(|name| name == "Darwin"));
     }
 
     #[test]
-    fn a_missing_name_or_wrong_size_is_none() {
-        assert_eq!(read_u32(c"hw.no_such_value"), None);
-        // An 8-byte value does not fit a 4-byte read.
-        assert_eq!(read_u32(c"hw.memsize"), None);
+    fn a_missing_name_or_a_value_that_is_not_a_number_is_none() {
+        assert_eq!(read_unsigned(c"hw.no_such_value"), None);
+        // A long string does not fit a number's 8 bytes.
+        assert_eq!(read_unsigned(c"kern.version"), None);
+        assert_eq!(read_string(c"hw.no_such_value"), None);
     }
 }

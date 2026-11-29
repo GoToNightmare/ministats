@@ -6,7 +6,7 @@ mod gpu;
 mod memory;
 mod network;
 
-use super::process_list::{MAX_ROWS, write_process_list};
+use super::process_list::{MAX_LINES, write_process_list};
 use crate::metrics::{Details, Kind, Reading};
 
 /// The text of one section.
@@ -22,12 +22,12 @@ pub trait SectionView: Sync {
     /// Everything in the popup below its title. For most sections that is the list of top
     /// processes.
     fn write_details(&self, text: &mut String, details: &Details) {
-        write_process_list(text, self.direction_marks(), details.processes.as_deref());
+        write_process_list(text, self.direction_marks(), details.processes.as_ref());
     }
 
     /// The most lines `write_details` can write. The popup is sized for this many.
     fn detail_line_limit(&self) -> usize {
-        MAX_ROWS
+        MAX_LINES
     }
 
     /// The marks put before the two directions of traffic in the process list.

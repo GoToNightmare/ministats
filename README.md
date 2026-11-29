@@ -14,7 +14,8 @@ CPU 12%  GPU  3%  RAM 61%  SSD 71%  ↓1.2M ↑ 30K
 ## Features
 
 - **Five menu bar items**: CPU, GPU, memory, disk and network, each a few characters of text.
-- **Per-process popups**: click an item to see the 20 processes using the most of it.
+- **Per-process popups**: click an item to see the 20 processes using the most of it, with
+  the rest added up on a last line.
 - **Per-core CPU load**: the CPU popup draws a bar for every core, grouped by kind of core.
 - **Light on resources**: about 0.2% of one core and under 20 MB of memory while idle on an
   Apple silicon Mac.
@@ -89,9 +90,13 @@ open --env MINISTATS_INTERVAL=2 target/MiniStats.app
 | --- | --- | --- |
 | CPU | Share of all cores that was busy | A bar per core; processes in percent of one core |
 | GPU | Utilisation reported by the graphics driver | Each process's share of GPU time |
-| RAM | App memory + wired + compressed, as in Activity Monitor | Memory per process |
+| RAM | App memory + wired + compressed, as in Activity Monitor | What the memory in use is made of; memory per process |
 | SSD | Used share of the startup disk | Bytes read and written per second |
 | Network | Bytes per second over Wi-Fi and Ethernet | Bytes per second per process |
+
+The memory in use is always more than the listed processes add up to. The memory popup shows
+where the rest is: in the processes that are not listed, in the system itself, and in memory
+that apps have freed but macOS has not taken back yet.
 
 ## Limitations
 

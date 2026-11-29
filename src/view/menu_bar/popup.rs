@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::with_app;
 use crate::ffi::dispatch::run_on_main;
-use crate::metrics::{Details, Kind, detail_source};
+use crate::metrics::{Kind, detail_source};
 use crate::view::process_list::MAX_ROWS;
 
 /// A rate needs two samples. The second one follows the first this quickly, so the popup does
@@ -55,7 +55,7 @@ fn collect_while_open(kind: Kind, session: u64, interval: Duration, stopped: &Re
         interval
     };
     loop {
-        let details = Details::collect(source.as_mut(), MAX_ROWS);
+        let details = source.collect(MAX_ROWS);
         run_on_main(move || with_app(|app| app.show_details(session, &details)));
         match stopped.recv_timeout(wait) {
             Err(RecvTimeoutError::Timeout) => wait = interval,

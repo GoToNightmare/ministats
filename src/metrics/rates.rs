@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::mem;
 use std::time::{Duration, Instant};
 
-use super::Throughput;
+use super::processes::ProcessTable;
+use super::{OtherProcesses, ProcessList, ProcessUsage, Throughput, Usage};
 
 /// Samples closer together than this give no rate: the change is too small to mean anything.
 const MIN_WINDOW: Duration = Duration::from_millis(100);
@@ -59,6 +60,39 @@ pub(super) struct Totals {
     pub outbound: u64,
 }
 
+/// Processes ranked by how fast their totals are growing.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct RankedRates {
+    /// Process id and rate, busiest first.
+    pub top: Vec<(i32, Throughput)>,
+    /// How many more processes were active, and their rates added together.
+    pub others: Option<(usize, Throughput)>,
+}
+
+impl RankedRates {
+    /// Names the processes and expresses each rate as a `Usage`.
+    pub fn into_process_list(
+        self,
+        table: &ProcessTable,
+        usage: impl Fn(Throughput) -> Usage,
+    ) -> ProcessList {
+        ProcessList {
+            top: self
+                .top
+                .into_iter()
+                .map(|(pid, rate)| ProcessUsage {
+                    name: table.name_of(pid),
+                    usage: usage(rate),
+                })
+                .collect(),
+            others: self.others.map(|(count, rate)| OtherProcesses {
+                count,
+                usage: usage(rate),
+            }),
+        }
+    }
+}
+
 /// Remembers every process's totals from the previous sample.
 #[derive(Default)]
 pub(super) struct ProcessRates {
@@ -67,31 +101,31 @@ pub(super) struct ProcessRates {
 }
 
 impl ProcessRates {
-    /// Each process's change per second since the previous call: busiest first, at most
-    /// `limit`, leaving out those below `minimum`. `None` on the first call, when there is
-    /// nothing to compare with yet.
+    /// Each process's change per second since the previous call, leaving out those below
+    /// `minimum`: the busiest `limit` one by one, and the rest added together. `None` on the
+    /// first call, when there is nothing to compare with yet.
     pub fn advance(
         &mut self,
         totals: HashMap<i32, Totals>,
         minimum: f64,
         limit: usize,
-    ) -> Option<Vec<(i32, Throughput)>> {
+    ) -> Option<RankedRates> {
         let now = Instant::now();
         let earlier = mem::replace(&mut self.previous, totals);
         let seconds = now
             .duration_since(self.previous_at.replace(now)?)
             .as_secs_f64();
-        (seconds > 0.0).then(|| busiest(&earlier, &self.previous, seconds, minimum, limit))
+        (seconds > 0.0).then(|| rank(&earlier, &self.previous, seconds, minimum, limit))
     }
 }
 
-fn busiest(
+fn rank(
     earlier: &HashMap<i32, Totals>,
     latest: &HashMap<i32, Totals>,
     seconds: f64,
     minimum: f64,
     limit: usize,
-) -> Vec<(i32, Throughput)> {
+) -> RankedRates {
     let mut rates: Vec<(i32, Throughput)> = latest
         .iter()
         .filter_map(|(&pid, after)| {
@@ -106,8 +140,18 @@ fn busiest(
         })
         .collect();
     rates.sort_by(|a, b| b.1.total().total_cmp(&a.1.total()));
-    rates.truncate(limit);
-    rates
+
+    let rest = rates.split_off(limit.min(rates.len()));
+    let others = (!rest.is_empty()).then(|| {
+        let sum = rest
+            .iter()
+            .fold(Throughput::default(), |sum, (_, rate)| Throughput {
+                inbound: sum.inbound + rate.inbound,
+                outbound: sum.outbound + rate.outbound,
+            });
+        (rest.len(), sum)
+    });
+    RankedRates { top: rates, others }
 }
 
 #[cfg(test)]
@@ -121,49 +165,50 @@ mod tests {
             .collect()
     }
 
+    fn rate(inbound: f64, outbound: f64) -> Throughput {
+        Throughput { inbound, outbound }
+    }
+
     #[test]
-    fn busiest_sorts_by_total_and_applies_minimum_and_limit() {
-        let earlier = totals(&[(1, 0, 0), (2, 100, 100), (3, 0, 0), (4, 0, 0)]);
+    fn ranks_by_total_and_adds_up_the_rest() {
+        let earlier = totals(&[(1, 0, 0), (2, 100, 100), (3, 0, 0), (4, 0, 0), (5, 0, 0)]);
         let latest = totals(&[
             (1, 2_000, 0),
             (2, 100, 100),
             (3, 4_000, 6_000),
-            (4, 1_000, 0),
+            (4, 1_400, 0),
+            (5, 0, 1_600),
         ]);
 
-        let rates = busiest(&earlier, &latest, 2.0, 600.0, 2);
+        let ranked = rank(&earlier, &latest, 2.0, 600.0, 2);
 
-        assert_eq!(rates.len(), 2);
         assert_eq!(
-            rates[0],
-            (
-                3,
-                Throughput {
-                    inbound: 2_000.0,
-                    outbound: 3_000.0
-                }
-            )
+            ranked.top,
+            vec![(3, rate(2_000.0, 3_000.0)), (1, rate(1_000.0, 0.0))]
         );
-        assert_eq!(rates[1].0, 1);
+        // Processes 4 and 5 did not fit; process 2 did nothing and is not counted at all.
+        assert_eq!(ranked.others, Some((2, rate(700.0, 800.0))));
     }
 
     #[test]
-    fn busiest_skips_new_processes_and_counts_a_reset_as_nothing() {
+    fn there_are_no_others_when_everything_fits() {
+        let earlier = totals(&[(1, 0, 0), (2, 0, 0)]);
+        let latest = totals(&[(1, 10, 0), (2, 20, 0)]);
+
+        let ranked = rank(&earlier, &latest, 1.0, 0.0, 2);
+
+        assert_eq!(ranked.top.len(), 2);
+        assert_eq!(ranked.others, None);
+    }
+
+    #[test]
+    fn skips_new_processes_and_counts_a_reset_as_nothing() {
         let earlier = totals(&[(1, 5_000, 5_000)]);
         let latest = totals(&[(1, 100, 9_000), (2, 9_000, 9_000)]);
 
-        let rates = busiest(&earlier, &latest, 1.0, 0.0, 10);
+        let ranked = rank(&earlier, &latest, 1.0, 0.0, 10);
 
-        assert_eq!(
-            rates,
-            vec![(
-                1,
-                Throughput {
-                    inbound: 0.0,
-                    outbound: 4_000.0
-                }
-            )]
-        );
+        assert_eq!(ranked.top, vec![(1, rate(0.0, 4_000.0))]);
     }
 
     #[test]

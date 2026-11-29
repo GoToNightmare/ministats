@@ -1,7 +1,7 @@
-//! Memory: how much is in use, and which processes hold the most.
+//! Memory: how much is in use, what that is made of, and which processes hold the most.
 
 use super::processes::{ProcessTable, run_tool};
-use super::{DetailSource, ProcessUsage, Usage};
+use super::{DetailSource, Details, OtherProcesses, ProcessList, ProcessUsage, Summary, Usage};
 use crate::ffi::mach::{Host, MemoryPages};
 use crate::ffi::sysctl;
 
@@ -36,7 +36,7 @@ impl MemoryMeter {
         MemoryMeter {
             host,
             page_size: host.page_size().unwrap_or(DEFAULT_PAGE_SIZE),
-            total: sysctl::read_u64(c"hw.memsize").unwrap_or(0),
+            total: sysctl::read_unsigned(c"hw.memsize").unwrap_or(0),
         }
     }
 
@@ -58,36 +58,85 @@ fn used_pages(pages: MemoryPages) -> u64 {
     held.saturating_sub(pages.purgeable + pages.file_backed)
 }
 
-/// The processes holding the most memory. The figures come from `top`, which reports the same
-/// number as Activity Monitor and can see every process.
-pub struct TopProcesses;
+/// What the memory in use is made of, in bytes. The parts are measured a moment apart and
+/// overlap a little, so they only roughly add up to the amount in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemoryBreakdown {
+    /// The memory of every process added together.
+    pub in_processes: u64,
+    /// Memory the system itself holds and cannot move: the kernel, drivers and graphics.
+    pub system: u64,
+    /// Memory that apps have freed and macOS has not taken back yet. It is counted as in use,
+    /// but belongs to no process any more.
+    pub reclaimable: u64,
+    /// The space taken by memory that macOS has compressed.
+    pub compressed: u64,
+}
 
-impl DetailSource for TopProcesses {
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>> {
-        let limit_argument = limit.to_string();
+/// What the memory popup shows: the breakdown, and the processes holding the most memory. The
+/// per-process figures come from `top`, which reports the same number as Activity Monitor and
+/// can see every process.
+pub struct MemoryDetails {
+    host: Host,
+    page_size: u64,
+}
+
+impl MemoryDetails {
+    pub fn new() -> Self {
+        let host = Host::current();
+        MemoryDetails {
+            host,
+            page_size: host.page_size().unwrap_or(DEFAULT_PAGE_SIZE),
+        }
+    }
+
+    fn breakdown(&self, in_processes: u64) -> Option<MemoryBreakdown> {
+        let pages = self.host.memory_pages()?;
+        let reusable_pages = sysctl::read_unsigned(c"vm.page_reusable_count").unwrap_or(0);
+        Some(MemoryBreakdown {
+            in_processes,
+            system: pages.wired * self.page_size,
+            reclaimable: reusable_pages * self.page_size,
+            compressed: pages.compressor * self.page_size,
+        })
+    }
+}
+
+impl DetailSource for MemoryDetails {
+    fn collect(&mut self, process_limit: usize) -> Details {
+        // Every process is listed, not only the largest, so the rest can be added up.
         let output = run_tool(
             "/usr/bin/top",
-            &[
-                "-l",
-                "1",
-                "-o",
-                "mem",
-                "-n",
-                &limit_argument,
-                "-stats",
-                "pid,mem",
-            ],
+            &["-l", "1", "-o", "mem", "-stats", "pid,mem"],
         );
+        let mut sizes: Vec<(i32, u64)> = parse_top_rows(&output).collect();
+        sizes.sort_by_key(|&(_, bytes)| std::cmp::Reverse(bytes));
+        let in_processes = sizes.iter().map(|&(_, bytes)| bytes).sum();
+
         // `top` cuts its own name column short, so the names come from the process table.
         let table = ProcessTable::read();
-        let heaviest = parse_top_rows(&output)
-            .take(limit)
-            .map(|(pid, bytes)| ProcessUsage {
-                name: table.name_of(pid),
+        Details {
+            summary: self.breakdown(in_processes).map(Summary::Memory),
+            processes: Some(heaviest(&sizes, process_limit, |pid| table.name_of(pid))),
+        }
+    }
+}
+
+/// The first `limit` of `sizes`, which are sorted largest first, by name; the rest added up.
+fn heaviest(sizes: &[(i32, u64)], limit: usize, name_of: impl Fn(i32) -> String) -> ProcessList {
+    let (top, rest) = sizes.split_at(limit.min(sizes.len()));
+    ProcessList {
+        top: top
+            .iter()
+            .map(|&(pid, bytes)| ProcessUsage {
+                name: name_of(pid),
                 usage: Usage::Bytes(bytes),
             })
-            .collect();
-        Some(heaviest)
+            .collect(),
+        others: (!rest.is_empty()).then(|| OtherProcesses {
+            count: rest.len(),
+            usage: Usage::Bytes(rest.iter().map(|&(_, bytes)| bytes).sum()),
+        }),
     }
 }
 
@@ -166,5 +215,49 @@ mod tests {
         let output = "Processes: 799 total\nPhysMem: 25G used\n\nPID    MEM\n418    578M\n35358  574M+\nbad row\n";
         let rows: Vec<_> = parse_top_rows(output).collect();
         assert_eq!(rows, vec![(418, 578 << 20), (35358, 574 << 20)]);
+    }
+
+    #[test]
+    fn the_largest_are_named_and_the_rest_added_up() {
+        let sizes = [(1, 500), (2, 300), (3, 40), (4, 2)];
+
+        let list = heaviest(&sizes, 2, |pid| format!("process {pid}"));
+
+        let top: Vec<_> = list
+            .top
+            .iter()
+            .map(|process| (process.name.as_str(), process.usage))
+            .collect();
+        assert_eq!(
+            top,
+            vec![
+                ("process 1", Usage::Bytes(500)),
+                ("process 2", Usage::Bytes(300))
+            ]
+        );
+        assert_eq!(
+            list.others,
+            Some(OtherProcesses {
+                count: 2,
+                usage: Usage::Bytes(42)
+            })
+        );
+    }
+
+    #[test]
+    fn there_are_no_others_when_every_process_fits() {
+        let list = heaviest(&[(1, 5)], 20, |_| String::new());
+        assert_eq!(list.top.len(), 1);
+        assert_eq!(list.others, None);
+        assert_eq!(heaviest(&[], 20, |_| String::new()), ProcessList::default());
+    }
+
+    #[test]
+    fn this_mac_reports_a_breakdown() {
+        let breakdown = MemoryDetails::new()
+            .breakdown(123)
+            .expect("the kernel reports its memory pages");
+        assert_eq!(breakdown.in_processes, 123);
+        assert!(breakdown.system > 0);
     }
 }

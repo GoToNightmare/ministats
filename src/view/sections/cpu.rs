@@ -2,8 +2,8 @@ use std::fmt::Write as _;
 
 use super::SectionView;
 use crate::metrics::cpu::{self, CoreGroup, CoreLoad};
-use crate::metrics::{Details, Reading};
-use crate::view::process_list::{MAX_ROWS, write_process_list};
+use crate::metrics::{Details, Reading, Summary};
+use crate::view::process_list::{MAX_LINES, write_process_list};
 use crate::view::text::write_labelled_percent;
 
 /// How many characters a core's bar is wide when the core is fully busy.
@@ -28,22 +28,22 @@ impl SectionView for CpuView {
     /// Each kind of core with a bar per core, fastest kind first, then the top processes. A
     /// blank line follows each kind.
     fn write_details(&self, text: &mut String, details: &Details) {
-        match details.core_groups.as_deref() {
-            Some(groups) => groups
+        match &details.summary {
+            Some(Summary::CoreGroups(groups)) => groups
                 .iter()
                 .for_each(|group| write_core_group(text, group)),
-            None => {
+            _ => {
                 text.push_str(CORES_MEASURING);
                 text.push_str("\n\n");
             }
         }
-        write_process_list(text, self.direction_marks(), details.processes.as_deref());
+        write_process_list(text, self.direction_marks(), details.processes.as_ref());
     }
 
     fn detail_line_limit(&self) -> usize {
         // Each kind takes a heading, a line per core and a blank line.
         let core_lines: usize = cpu::core_kinds().iter().map(|kind| kind.count + 2).sum();
-        core_lines + MAX_ROWS
+        core_lines + MAX_LINES
     }
 }
 
@@ -76,8 +76,8 @@ fn write_core(text: &mut String, core: CoreLoad) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metrics::{ProcessUsage, Usage};
-    use crate::view::process_list::LINE_WIDTH;
+    use crate::metrics::{OtherProcesses, ProcessList, ProcessUsage, Usage};
+    use crate::view::process_list::{LINE_WIDTH, MAX_ROWS};
 
     fn core_line(number: usize, percent: f32) -> String {
         let mut text = String::new();
@@ -93,6 +93,10 @@ mod tests {
                 .map(|&(number, percent)| CoreLoad { number, percent })
                 .collect(),
         }
+    }
+
+    fn only(top: Vec<ProcessUsage>) -> ProcessList {
+        ProcessList { top, others: None }
     }
 
     fn details_text(details: &Details) -> String {
@@ -134,11 +138,11 @@ mod tests {
             usage: Usage::Percent(24.7),
         };
         let details = Details {
-            core_groups: Some(vec![
+            summary: Some(Summary::CoreGroups(vec![
                 group("Super", &[(3, 22.0), (4, 14.0)]),
                 group("Performance", &[(1, 15.0), (2, 7.0)]),
-            ]),
-            processes: Some(vec![process]),
+            ])),
+            processes: Some(only(vec![process])),
         };
 
         assert_eq!(
@@ -158,8 +162,8 @@ mod tests {
     #[test]
     fn cores_of_an_unknown_kind_get_a_plain_heading() {
         let details = Details {
-            core_groups: Some(vec![group("", &[(1, 50.0)])]),
-            processes: Some(Vec::new()),
+            summary: Some(Summary::CoreGroups(vec![group("", &[(1, 50.0)])])),
+            processes: Some(ProcessList::default()),
         };
         assert!(details_text(&details).starts_with("Cores\n 1 [##########..........]  50%\n\n"));
     }
@@ -171,8 +175,8 @@ mod tests {
             usage: Usage::Percent(19.3),
         };
         let details = Details {
-            core_groups: None,
-            processes: Some(vec![process]),
+            summary: None,
+            processes: Some(only(vec![process])),
         };
         assert_eq!(
             details_text(&details),
@@ -201,8 +205,14 @@ mod tests {
             usage: Usage::Percent(1.0),
         };
         let details = Details {
-            core_groups: Some(groups),
-            processes: Some(vec![process; MAX_ROWS + 3]),
+            summary: Some(Summary::CoreGroups(groups)),
+            processes: Some(ProcessList {
+                top: vec![process; MAX_ROWS + 3],
+                others: Some(OtherProcesses {
+                    count: 7,
+                    usage: Usage::Percent(0.7),
+                }),
+            }),
         };
 
         assert_eq!(

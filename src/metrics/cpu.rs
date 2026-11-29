@@ -3,9 +3,9 @@
 use std::ffi::CString;
 use std::thread;
 
-use super::processes::ProcessTable;
+use super::processes::{Process, ProcessTable};
 use super::rates::Baseline;
-use super::{DetailSource, ProcessUsage, Usage};
+use super::{DetailSource, Details, OtherProcesses, ProcessList, ProcessUsage, Summary, Usage};
 use crate::ffi::mach::{CpuTicks, Host};
 use crate::ffi::sysctl;
 
@@ -71,18 +71,18 @@ pub struct CoreKind {
 /// The kinds of core in this Mac, fastest first.
 pub fn core_kinds() -> Vec<CoreKind> {
     let core_count = thread::available_parallelism().map_or(1, usize::from);
-    let level_count = sysctl::read_u32(c"hw.nperflevels").unwrap_or(0);
+    let level_count = sysctl::read_unsigned(c"hw.nperflevels").unwrap_or(0);
     let levels: Vec<(String, usize)> = (0..level_count).filter_map(read_level).collect();
     arrange_kinds(&levels, core_count)
 }
 
 /// The name and core count of one performance level; level 0 is the fastest.
-fn read_level(level: u32) -> Option<(String, usize)> {
+fn read_level(level: u64) -> Option<(String, usize)> {
     let name = CString::new(format!("hw.perflevel{level}.name")).ok()?;
     let count = CString::new(format!("hw.perflevel{level}.logicalcpu")).ok()?;
     Some((
         sysctl::read_string(&name)?,
-        sysctl::read_u32(&count)? as usize,
+        sysctl::read_unsigned(&count)? as usize,
     ))
 }
 
@@ -148,24 +148,9 @@ impl CpuDetails {
     }
 }
 
-impl DetailSource for CpuDetails {
-    /// In percent of one core, as Activity Monitor shows it.
-    fn top_processes(&mut self, limit: usize) -> Option<Vec<ProcessUsage>> {
-        let table = ProcessTable::read();
-        let busiest = table
-            .by_cpu()
-            .iter()
-            .filter(|process| process.cpu_percent > 0.0)
-            .take(limit)
-            .map(|process| ProcessUsage {
-                name: process.name.clone(),
-                usage: Usage::Percent(process.cpu_percent),
-            })
-            .collect();
-        Some(busiest)
-    }
-
-    /// Each core's load since the previous call, grouped by kind, fastest kind first.
+impl CpuDetails {
+    /// Each core's load since the previous call, grouped by kind, fastest kind first. `None`
+    /// on the first call, when there is nothing to compare with yet.
     fn core_groups(&mut self) -> Option<Vec<CoreGroup>> {
         let latest = self.host.core_ticks()?;
         let earlier = self.core_baseline.replace(latest.clone())?;
@@ -173,9 +158,41 @@ impl DetailSource for CpuDetails {
         (earlier.len() == latest.len())
             .then(|| group_loads(&self.kinds, &loads_per_core(&earlier, &latest)))
     }
+}
+
+impl DetailSource for CpuDetails {
+    fn collect(&mut self, process_limit: usize) -> Details {
+        Details {
+            summary: self.core_groups().map(Summary::CoreGroups),
+            processes: Some(busiest(ProcessTable::read().by_cpu(), process_limit)),
+        }
+    }
 
     fn needs_two_samples(&self) -> bool {
         true
+    }
+}
+
+/// The processes using the most CPU, in percent of one core as Activity Monitor shows it, and
+/// the rest of the active ones added together. Idle processes are left out.
+fn busiest(processes: &[Process], limit: usize) -> ProcessList {
+    let active: Vec<&Process> = processes
+        .iter()
+        .filter(|process| process.cpu_percent > 0.0)
+        .collect();
+    let (top, rest) = active.split_at(limit.min(active.len()));
+    ProcessList {
+        top: top
+            .iter()
+            .map(|process| ProcessUsage {
+                name: process.name.clone(),
+                usage: Usage::Percent(process.cpu_percent),
+            })
+            .collect(),
+        others: (!rest.is_empty()).then(|| OtherProcesses {
+            count: rest.len(),
+            usage: Usage::Percent(rest.iter().map(|process| process.cpu_percent).sum()),
+        }),
     }
 }
 
@@ -260,6 +277,35 @@ mod tests {
             ticks(5, 5, 5, 5),
         ];
         assert_eq!(loads_per_core(&earlier, &latest), vec![50.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn idle_processes_are_left_out_and_the_rest_beyond_the_limit_added_up() {
+        let process = |pid: i32, cpu_percent: f64| Process {
+            pid,
+            cpu_percent,
+            name: format!("process {pid}"),
+        };
+        let processes = [
+            process(1, 90.0),
+            process(2, 30.0),
+            process(3, 2.5),
+            process(4, 1.5),
+            process(5, 0.0),
+        ];
+
+        let list = busiest(&processes, 2);
+
+        let names: Vec<&str> = list.top.iter().map(|top| top.name.as_str()).collect();
+        assert_eq!(names, ["process 1", "process 2"]);
+        assert_eq!(
+            list.others,
+            Some(OtherProcesses {
+                count: 2,
+                usage: Usage::Percent(4.0)
+            })
+        );
+        assert_eq!(busiest(&processes, 10).others, None);
     }
 
     #[test]
