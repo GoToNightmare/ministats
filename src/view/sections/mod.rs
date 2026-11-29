@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(bar_text(Kind::Gpu, &reading), "GPU  3%");
         assert_eq!(bar_text(Kind::Memory, &reading), "RAM 33%");
         assert_eq!(bar_text(Kind::Disk, &reading), "SSD 29%");
-        assert_eq!(bar_text(Kind::Network, &reading), "↓1.2M ↑ 30K");
+        assert_eq!(bar_text(Kind::Network, &reading), "↓1.2 MB ↑ 30 KB");
     }
 
     #[test]

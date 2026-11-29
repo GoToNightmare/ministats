@@ -8,7 +8,7 @@ network as plain text, with per-process details one click away.
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 ```text
-↓1.2M ↑ 30K  SSD 71%  RAM 61%  GPU  3%  CPU 12%
+↓1.2 MB ↑ 30 KB  SSD 71%  RAM 61%  GPU  3%  CPU 12%
 ```
 
 ## Features
