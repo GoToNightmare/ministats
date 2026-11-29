@@ -73,7 +73,7 @@ pub struct MemoryBreakdown {
     pub system: u64,
     /// Memory that apps have freed and macOS has not taken back yet. It is counted as in use,
     /// but belongs to no process any more.
-    pub reclaimable: u64,
+    pub reusable: u64,
     /// The space taken by memory that macOS has compressed.
     pub compressed: u64,
     /// Installed memory that is not in use. This includes files macOS keeps cached, which it
@@ -106,7 +106,7 @@ impl MemoryDetails {
         Some(MemoryBreakdown {
             in_processes,
             system: pages.wired * self.page_size,
-            reclaimable: reusable_pages * self.page_size,
+            reusable: reusable_pages * self.page_size,
             compressed: pages.compressor * self.page_size,
             free: self
                 .total

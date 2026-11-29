@@ -48,12 +48,12 @@ fn write_breakdown(text: &mut String, breakdown: &MemoryBreakdown) {
     let parts = [
         ("In processes", breakdown.in_processes),
         ("System", breakdown.system),
-        ("Freed, not yet reclaimed", breakdown.reclaimable),
+        ("Reusable", breakdown.reusable),
         ("Compressed", breakdown.compressed),
         ("Free", breakdown.free),
     ];
     for (label, bytes) in parts {
-        let _ = writeln!(text, "{label:<24}  {:>4.1} GB", bytes as f64 / GIBIBYTE);
+        let _ = writeln!(text, "{label:<12}  {:>4.1} GB", bytes as f64 / GIBIBYTE);
     }
 }
 
@@ -69,7 +69,7 @@ mod tests {
         MemoryBreakdown {
             in_processes: 9 * GIB + GIB / 10,
             system: 3 * GIB + GIB / 5,
-            reclaimable: 4 * GIB + 4 * GIB / 5,
+            reusable: 4 * GIB + 4 * GIB / 5,
             compressed: 0,
             free: 35 * GIB + 2 * GIB / 5,
         }
@@ -99,11 +99,11 @@ mod tests {
 
         assert_eq!(
             details_text(&details),
-            "In processes               9.1 GB\n\
-             System                     3.2 GB\n\
-             Freed, not yet reclaimed   4.8 GB\n\
-             Compressed                 0.0 GB\n\
-             Free                      35.4 GB\n\
+            "In processes   9.1 GB\n\
+             System         3.2 GB\n\
+             Reusable       4.8 GB\n\
+             Compressed     0.0 GB\n\
+             Free          35.4 GB\n\
              \n\
              \x20578 MB  WindowServer\n\
              \x204.1 GB  654 other processes"

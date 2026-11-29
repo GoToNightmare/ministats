@@ -10,8 +10,8 @@ use crate::metrics::{OtherProcesses, ProcessList};
 pub const MAX_ROWS: usize = 20;
 /// The most lines a list takes: the named processes, and one line for the rest.
 pub const MAX_LINES: usize = MAX_ROWS + 1;
-/// The longest a line can be: an eleven-character usage, two spaces and the name.
-pub const LINE_WIDTH: usize = 11 + SEPARATOR.len() + NAME_WIDTH;
+/// The longest a line can be: a fifteen-character usage, two spaces and the name.
+pub const LINE_WIDTH: usize = 15 + SEPARATOR.len() + NAME_WIDTH;
 const NAME_WIDTH: usize = 30;
 const SEPARATOR: &str = "  ";
 
@@ -147,9 +147,9 @@ mod tests {
         };
         assert_eq!(
             list(('R', 'W'), Some(&processes)),
-            "R1.2M W300K  Safari\nR1.2M W300K  3 other processes"
+            "R1.2 MB W300 KB  Safari\nR1.2 MB W300 KB  3 other processes"
         );
-        assert!(list(ARROWS, Some(&processes)).starts_with("↓1.2M ↑300K  Safari"));
+        assert!(list(ARROWS, Some(&processes)).starts_with("↓1.2 MB ↑300 KB  Safari"));
     }
 
     #[test]
