@@ -90,7 +90,7 @@ open --env MINISTATS_INTERVAL=2 target/MiniStats.app
 | --- | --- | --- |
 | CPU | Share of all cores that was busy | A bar per core; processes in percent of one core |
 | GPU | Utilisation reported by the graphics driver | Each process's share of GPU time |
-| RAM | App memory + wired + compressed, as in Activity Monitor | What the memory in use is made of; memory per process |
+| RAM | App memory + wired + compressed, as in Activity Monitor | What the memory in use is made of, and how much is free; memory per process |
 | SSD | Used share of the startup disk | Bytes read and written per second |
 | Network | Bytes per second over Wi-Fi and Ethernet | Bytes per second per process |
 

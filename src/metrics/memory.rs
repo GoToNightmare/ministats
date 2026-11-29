@@ -44,12 +44,16 @@ impl MemoryMeter {
         if self.total == 0 {
             return None;
         }
-        let used = used_pages(self.host.memory_pages()?) * self.page_size;
         Some(MemoryUse {
-            used: used.min(self.total),
+            used: used_bytes(self.host.memory_pages()?, self.page_size, self.total),
             total: self.total,
         })
     }
+}
+
+/// The memory in use in bytes, which cannot be more than is installed.
+fn used_bytes(pages: MemoryPages, page_size: u64, total: u64) -> u64 {
+    (used_pages(pages) * page_size).min(total)
 }
 
 fn used_pages(pages: MemoryPages) -> u64 {
@@ -58,8 +62,9 @@ fn used_pages(pages: MemoryPages) -> u64 {
     held.saturating_sub(pages.purgeable + pages.file_backed)
 }
 
-/// What the memory in use is made of, in bytes. The parts are measured a moment apart and
-/// overlap a little, so they only roughly add up to the amount in use.
+/// What the memory in use is made of, and how much is left, in bytes. The parts in use are
+/// measured a moment apart and overlap a little, so they only roughly add up to the amount in
+/// use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemoryBreakdown {
     /// The memory of every process added together.
@@ -71,6 +76,9 @@ pub struct MemoryBreakdown {
     pub reclaimable: u64,
     /// The space taken by memory that macOS has compressed.
     pub compressed: u64,
+    /// Installed memory that is not in use. This includes files macOS keeps cached, which it
+    /// gives up as soon as the memory is needed.
+    pub free: u64,
 }
 
 /// What the memory popup shows: the breakdown, and the processes holding the most memory. The
@@ -79,6 +87,7 @@ pub struct MemoryBreakdown {
 pub struct MemoryDetails {
     host: Host,
     page_size: u64,
+    total: u64,
 }
 
 impl MemoryDetails {
@@ -87,6 +96,7 @@ impl MemoryDetails {
         MemoryDetails {
             host,
             page_size: host.page_size().unwrap_or(DEFAULT_PAGE_SIZE),
+            total: sysctl::read_unsigned(c"hw.memsize").unwrap_or(0),
         }
     }
 
@@ -98,6 +108,9 @@ impl MemoryDetails {
             system: pages.wired * self.page_size,
             reclaimable: reusable_pages * self.page_size,
             compressed: pages.compressor * self.page_size,
+            free: self
+                .total
+                .saturating_sub(used_bytes(pages, self.page_size, self.total)),
         })
     }
 }
@@ -192,6 +205,16 @@ mod tests {
     }
 
     #[test]
+    fn used_bytes_cannot_exceed_what_is_installed() {
+        let pages = MemoryPages {
+            wired: 10,
+            ..MemoryPages::default()
+        };
+        assert_eq!(used_bytes(pages, 4, 1000), 40);
+        assert_eq!(used_bytes(pages, 4, 30), 30);
+    }
+
+    #[test]
     fn used_percent_handles_an_unknown_total() {
         let unknown = MemoryUse { used: 1, total: 0 };
         assert_eq!(unknown.used_percent(), 0.0);
@@ -259,5 +282,7 @@ mod tests {
             .expect("the kernel reports its memory pages");
         assert_eq!(breakdown.in_processes, 123);
         assert!(breakdown.system > 0);
+        let installed = sysctl::read_unsigned(c"hw.memsize").unwrap();
+        assert!(breakdown.free > 0 && breakdown.free < installed);
     }
 }

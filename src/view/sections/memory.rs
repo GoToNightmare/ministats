@@ -8,7 +8,7 @@ use crate::view::text::write_labelled_percent;
 
 const GIBIBYTE: f64 = (1u64 << 30) as f64;
 /// The lines of the breakdown, and the blank line after them.
-const BREAKDOWN_LINES: usize = 5;
+const BREAKDOWN_LINES: usize = 6;
 
 pub struct MemoryView;
 
@@ -41,15 +41,16 @@ impl SectionView for MemoryView {
     }
 }
 
-/// Writes the parts of the memory in use, one to a line. The list of processes only shows the
-/// largest ones, so on its own it looks like far less than the total; these lines account for
-/// the difference.
+/// Writes the parts of the memory in use, one to a line, then what is free. The list of
+/// processes only shows the largest ones, so on its own it looks like far less than the amount
+/// in use; these lines account for the difference.
 fn write_breakdown(text: &mut String, breakdown: &MemoryBreakdown) {
     let parts = [
         ("In processes", breakdown.in_processes),
         ("System", breakdown.system),
         ("Freed, not yet reclaimed", breakdown.reclaimable),
         ("Compressed", breakdown.compressed),
+        ("Free", breakdown.free),
     ];
     for (label, bytes) in parts {
         let _ = writeln!(text, "{label:<24}  {:>4.1} GB", bytes as f64 / GIBIBYTE);
@@ -70,6 +71,7 @@ mod tests {
             system: 3 * GIB + GIB / 5,
             reclaimable: 4 * GIB + 4 * GIB / 5,
             compressed: 0,
+            free: 35 * GIB + 2 * GIB / 5,
         }
     }
 
@@ -101,6 +103,7 @@ mod tests {
              System                     3.2 GB\n\
              Freed, not yet reclaimed   4.8 GB\n\
              Compressed                 0.0 GB\n\
+             Free                      35.4 GB\n\
              \n\
              \x20578 MB  WindowServer\n\
              \x204.1 GB  654 other processes"
