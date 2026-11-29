@@ -104,7 +104,8 @@ that apps have freed but macOS has not taken back yet.
 - The disk popup lists only your own processes: macOS does not let an app read the disk
   activity of system processes.
 - On a MacBook with a notch, macOS silently hides the leftmost menu bar items when the menu
-  bar is full. `--print` reports whether each item is visible.
+  bar is full. The items are ordered with that in mind: network goes first, and CPU and
+  memory, on the right, go last. `--print` reports whether each item is visible.
 - There is no settings window. The refresh interval is the only option.
 
 ## How it works
