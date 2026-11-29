@@ -12,7 +12,7 @@ mod rates;
 
 use std::str::FromStr;
 
-/// The sections of the meter, in menu bar order from left to right.
+/// The sections of the meter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Cpu,
@@ -23,12 +23,13 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Every section, in menu bar order from left to right.
     pub const ALL: [Kind; 5] = [
-        Kind::Cpu,
-        Kind::Gpu,
-        Kind::Memory,
-        Kind::Disk,
         Kind::Network,
+        Kind::Disk,
+        Kind::Memory,
+        Kind::Gpu,
+        Kind::Cpu,
     ];
 }
 

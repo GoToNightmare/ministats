@@ -8,12 +8,12 @@ network as plain text, with per-process details one click away.
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 ```text
-CPU 12%  GPU  3%  RAM 61%  SSD 71%  ↓1.2M ↑ 30K
+↓1.2M ↑ 30K  SSD 71%  RAM 61%  GPU  3%  CPU 12%
 ```
 
 ## Features
 
-- **Five menu bar items**: CPU, GPU, memory, disk and network, each a few characters of text.
+- **Five menu bar items**: network, disk, memory, GPU and CPU, each a few characters of text.
 - **Per-process popups**: click an item to see the 20 processes using the most of it, with
   the rest added up on a last line.
 - **Per-core CPU load**: the CPU popup draws a bar for every core, grouped by kind of core.

@@ -39,8 +39,6 @@ const FIRST_REFRESH_AFTER: Duration = Duration::from_secs(1);
 /// How far macOS may shift a refresh to line it up with other wake-ups, as a share of the
 /// interval. This saves energy.
 const TIMER_TOLERANCE: f64 = 0.1;
-/// The refresh after which the log reports where the items ended up; by then they are laid out.
-const PLACEMENT_LOGGED_AT_REFRESH: u64 = 2;
 
 pub struct Options {
     /// Time between refreshes, of the menu bar and of an open popup.
@@ -99,7 +97,8 @@ struct App {
     pause_reasons: PauseReasons,
     popup: Option<Popup>,
     popups_opened: u64,
-    refreshes: u64,
+    /// Where each item was when the log last reported it, to report only changes.
+    logged_placements: Vec<String>,
     /// When logging started, if it is on.
     logging_since: Option<Instant>,
     /// Reused for every piece of text, so a refresh allocates almost nothing.
@@ -142,7 +141,7 @@ impl App {
             pause_reasons: PauseReasons::default(),
             popup: None,
             popups_opened: 0,
-            refreshes: 0,
+            logged_placements: Vec::new(),
             logging_since: options.log.then(Instant::now),
             scratch: String::new(),
             _menu_delegate: menu_delegate,
@@ -156,17 +155,24 @@ impl App {
         for item in &mut self.items {
             item.show_reading(&self.reading, &mut self.scratch);
         }
-        self.refreshes += 1;
-
         if self.logging_since.is_some() {
-            let bar: Vec<&str> = self.items.iter().map(BarItem::bar_text).collect();
-            self.log(format_args!("{}", bar.join(" ")));
-            if self.refreshes == PLACEMENT_LOGGED_AT_REFRESH {
-                for item in &self.items {
-                    self.log(format_args!("{}", item.describe_placement()));
-                }
+            self.log_refresh();
+        }
+    }
+
+    /// Logs the text in the menu bar, and where each item sits whenever that changes. macOS
+    /// places the items a moment after they are created, and may hide or show them later.
+    fn log_refresh(&mut self) {
+        let bar: Vec<&str> = self.items.iter().map(BarItem::bar_text).collect();
+        self.log(format_args!("{}", bar.join(" ")));
+
+        let placements: Vec<String> = self.items.iter().map(BarItem::describe_placement).collect();
+        for (index, placement) in placements.iter().enumerate() {
+            if self.logged_placements.get(index) != Some(placement) {
+                self.log(format_args!("{placement}"));
             }
         }
+        self.logged_placements = placements;
     }
 
     /// Starts refreshing every interval, with the first refresh after `first_refresh_after`.
