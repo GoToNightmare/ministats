@@ -128,8 +128,12 @@ Processes at full size     15.4 GB
  1.4 GB  WindowServer
 ```
 
-**Memory pressure** is macOS's own verdict on whether it is short of memory: Normal, Warning
-or Critical, the green, yellow and red of Activity Monitor's graph.
+The same popup on a Mac with 48 GB of memory, with every line explained in a sentence:
+
+![The memory popup, with an arrow from a short explanation to each of its lines](docs/memory-popup-explained.png)
+
+In more detail, **Memory pressure** is macOS's own verdict on whether it is short of memory:
+Normal, Warning or Critical, the green, yellow and red of Activity Monitor's graph.
 
 The next group is where the installed memory is. Its three unindented lines add up to what
 is installed, and the indented lines under a line add up to it.
