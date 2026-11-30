@@ -125,7 +125,7 @@ mod tests {
         let reading = full_reading();
         assert_eq!(
             popup_title(Kind::Memory, &reading),
-            "Memory by process · 16.0 of 48 GB used"
+            "Memory by process · 48 GB installed"
         );
         assert_eq!(
             popup_title(Kind::Memory, &Reading::default()),

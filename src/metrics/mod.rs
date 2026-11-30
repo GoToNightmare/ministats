@@ -165,7 +165,7 @@ pub struct OtherProcesses {
 pub enum Summary {
     /// The load of each CPU core, grouped by kind of core, fastest kind first.
     CoreGroups(Vec<cpu::CoreGroup>),
-    /// What the memory in use is made of.
+    /// Where the installed memory is, and what the processes add up to.
     Memory(memory::MemoryBreakdown),
 }
 

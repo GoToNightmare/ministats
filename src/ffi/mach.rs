@@ -45,6 +45,9 @@ pub struct CpuTicks {
 /// How many memory pages are in each state right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MemoryPages {
+    /// Pages nothing is using. The kernel counts speculative pages as free as well; they are
+    /// left out here, as `vm_stat` leaves them out, because they have a field of their own.
+    pub free: u64,
     pub active: u64,
     pub inactive: u64,
     pub speculative: u64,
@@ -165,6 +168,7 @@ impl Host {
         let result =
             unsafe { host_statistics64(self.0, HOST_VM_INFO64, (&raw mut raw).cast(), &mut count) };
         (result == KERN_SUCCESS).then_some(MemoryPages {
+            free: u64::from(raw.free.saturating_sub(raw.speculative)),
             active: u64::from(raw.active),
             inactive: u64::from(raw.inactive),
             speculative: u64::from(raw.speculative),

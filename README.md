@@ -19,6 +19,8 @@ network as plain text, with per-process details one click away.
 - **Per-core CPU load**: the CPU popup draws a bar for every core, grouped by kind of core.
 - **CPU and GPU temperature**: shown in the CPU and GPU popups, and read only while one of
   them is open.
+- **Where the memory is**: the memory popup accounts for all of the installed memory, and
+  for what macOS has compressed or moved to disk.
 - **Light on resources**: about 0.2% of one core and under 20 MB of memory while idle on an
   Apple silicon Mac.
 - **No settings, no telemetry, no network access.**
@@ -94,16 +96,71 @@ open --env MINISTATS_INTERVAL=2 target/MiniStats.app
 | --- | --- | --- |
 | CPU | Share of all cores that was busy | Temperature; a bar per core; processes in percent of one core |
 | GPU | Utilisation reported by the graphics driver | Temperature; each process's share of GPU time |
-| RAM | App memory + wired + compressed, as in Activity Monitor | What the memory in use is made of, and how much is free; memory per process |
+| RAM | App memory + wired + compressed, as in Activity Monitor | Memory pressure; where the installed memory is; what the processes add up to; memory per process |
 | SSD | Used share of the startup disk | Bytes read and written per second |
 | Network | Bytes per second over Wi-Fi and Ethernet | Bytes per second per process |
 
-The memory in use is always more than the listed processes add up to. The memory popup shows
-where the rest is: in the processes that are not listed, in the system itself, and in memory
-that apps have freed but macOS has not taken back yet.
-
 A temperature is two figures: the average of all the sensors the CPU or the GPU has, and the
 hottest one of them.
+
+### The memory popup
+
+```text
+Memory by process · 16 GB installed
+
+Memory pressure             Normal
+
+In use                     11.2 GB
+  App memory                6.1 GB
+  Wired (system)            2.3 GB
+  Compressed                2.8 GB
+Available                   4.5 GB
+  Free                      0.9 GB
+  Cached files              3.6 GB
+Not usable by macOS         0.3 GB
+
+Processes at full size     15.4 GB
+  Compressed or swapped     8.2 GB
+    takes in memory         2.8 GB
+    takes on disk (swap)    1.9 GB
+
+ 2.1 GB  Safari
+ 1.4 GB  WindowServer
+```
+
+**Memory pressure** is macOS's own verdict on whether it is short of memory: Normal, Warning
+or Critical, the green, yellow and red of Activity Monitor's graph.
+
+The next group is where the installed memory is. Its three unindented lines add up to what
+is installed, and the indented lines under a line add up to it.
+
+| Line | What it is |
+| --- | --- |
+| In use | What the menu bar's percentage is a share of |
+| App memory | Memory that apps hold and that sits in memory as it is |
+| Wired (system) | Memory the system holds and can neither move nor compress |
+| Compressed | The space taken by the memory that macOS has compressed |
+| Available | What an app can still get without anything being compressed |
+| Free | Memory nothing is using |
+| Cached files | Files kept in memory in case they are needed again, and given up as soon as anything else needs the memory |
+| Not usable by macOS | Installed memory that macOS does not manage |
+
+The last group is about the list of processes below it. A process is listed at its full
+size, as in Activity Monitor's Memory column: the part of its memory that macOS has
+compressed, or moved to the swap files on disk, counts as if it were still in memory as it
+was. That is why the processes together can hold more memory than the Mac has.
+
+| Line | What it is |
+| --- | --- |
+| Processes at full size | Every process's memory added together |
+| Compressed or swapped | The part of that which is not in memory as it was |
+| takes in memory | The room that part really takes in memory: the Compressed line again |
+| takes on disk (swap) | The room it takes in the swap files |
+
+The lines about processes are less exact than the others: they are measured a moment
+earlier, and `top` rounds a process of many gigabytes to a whole gigabyte. The two "takes"
+lines are counted for the Mac as a whole, not added up over the processes, so they show
+roughly how much room the compressed or swapped part takes rather than fitting it exactly.
 
 ## Limitations
 
