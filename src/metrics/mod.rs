@@ -1,5 +1,5 @@
-//! What the meter measures: one module per section, each with its system-wide reading and its
-//! list of top processes. Nothing in here knows about the menu bar or about how numbers are
+//! What the meter measures: one module per section, each with its system-wide reading and
+//! what its popup shows. Nothing in here knows about the menu bar or about how numbers are
 //! written out; that is the job of [`crate::view`].
 
 pub mod cpu;
@@ -9,8 +9,11 @@ pub mod memory;
 pub mod network;
 mod processes;
 mod rates;
+mod temperature;
 
 use std::str::FromStr;
+
+pub use self::temperature::Temperature;
 
 /// The sections of the meter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,6 +172,9 @@ pub enum Summary {
 /// Everything a popup shows below its title, as collected at one moment.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Details {
+    /// How hot the section's part of the Mac is. `None` for sections without sensors, and on
+    /// a Mac that does not report one.
+    pub temperature: Option<Temperature>,
     /// `None` for sections without a summary, and while one is waiting for a second sample.
     pub summary: Option<Summary>,
     /// `None` while a rate is still waiting for its second sample.
@@ -191,7 +197,7 @@ pub trait DetailSource {
 pub fn detail_source(kind: Kind) -> Box<dyn DetailSource> {
     match kind {
         Kind::Cpu => Box::new(cpu::CpuDetails::new()),
-        Kind::Gpu => Box::new(gpu::TopProcesses::default()),
+        Kind::Gpu => Box::new(gpu::GpuDetails::new()),
         Kind::Memory => Box::new(memory::MemoryDetails::new()),
         Kind::Disk => Box::new(disk::TopProcesses::default()),
         Kind::Network => Box::new(network::TopProcesses::default()),

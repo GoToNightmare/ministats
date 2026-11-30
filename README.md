@@ -17,12 +17,16 @@ network as plain text, with per-process details one click away.
 - **Per-process popups**: click an item to see the 20 processes using the most of it, with
   the rest added up on a last line.
 - **Per-core CPU load**: the CPU popup draws a bar for every core, grouped by kind of core.
+- **CPU and GPU temperature**: shown in the CPU and GPU popups, and read only while one of
+  them is open.
 - **Light on resources**: about 0.2% of one core and under 20 MB of memory while idle on an
   Apple silicon Mac.
 - **No settings, no telemetry, no network access.**
 
 ```text
 CPU by process (100% = one core)
+
+Temperature  54 °C average, 61 °C hottest
 
 Performance cores
  5 [#########...........]  45%
@@ -88,8 +92,8 @@ open --env MINISTATS_INTERVAL=2 target/MiniStats.app
 
 | Item | Menu bar | Popup |
 | --- | --- | --- |
-| CPU | Share of all cores that was busy | A bar per core; processes in percent of one core |
-| GPU | Utilisation reported by the graphics driver | Each process's share of GPU time |
+| CPU | Share of all cores that was busy | Temperature; a bar per core; processes in percent of one core |
+| GPU | Utilisation reported by the graphics driver | Temperature; each process's share of GPU time |
 | RAM | App memory + wired + compressed, as in Activity Monitor | What the memory in use is made of, and how much is free; memory per process |
 | SSD | Used share of the startup disk | Bytes read and written per second |
 | Network | Bytes per second over Wi-Fi and Ethernet | Bytes per second per process |
@@ -97,6 +101,9 @@ open --env MINISTATS_INTERVAL=2 target/MiniStats.app
 The memory in use is always more than the listed processes add up to. The memory popup shows
 where the rest is: in the processes that are not listed, in the system itself, and in memory
 that apps have freed but macOS has not taken back yet.
+
+A temperature is two figures: the average of all the sensors the CPU or the GPU has, and the
+hottest one of them.
 
 ## Limitations
 
@@ -106,13 +113,18 @@ that apps have freed but macOS has not taken back yet.
 - On a MacBook with a notch, macOS silently hides the leftmost menu bar items when the menu
   bar is full. The items are ordered with that in mind: network goes first, and CPU and
   memory, on the right, go last. `--print` reports whether each item is visible.
+- Temperatures are found by the way Apple's own chips name their sensors, and were checked
+  on a single Apple silicon Mac. On a Mac that names them differently, the line is left out
+  or covers only some of the sensors.
 - There is no settings window. The refresh interval is the only option.
 
 ## How it works
 
 The menu bar readings come straight from the system: Mach host statistics for CPU and memory,
 the IOKit registry for the GPU, `statfs` for disk space and the kernel's interface list for
-network traffic. The popups also run `ps`, `top` and `nettop`, which may read every process.
+network traffic. The popups also run `ps`, `top` and `nettop`, which may read every process,
+and ask the System Management Controller, the chip that watches the Mac's sensors, for the
+temperatures.
 
 ```
 src/
@@ -122,7 +134,8 @@ src/
     sections/   the text of each section, one file per section
     menu_bar/   the menu bar items, popups, and pausing while locked or asleep
     cli.rs      the terminal commands
-  ffi/          bindings to macOS (Mach, IOKit, CoreFoundation, Grand Central Dispatch)
+  ffi/          bindings to macOS (Mach, IOKit, the sensor chip, CoreFoundation, Grand Central
+                Dispatch)
 ```
 
 ## Development

@@ -5,6 +5,7 @@ use std::thread;
 
 use super::processes::{Process, ProcessTable};
 use super::rates::Baseline;
+use super::temperature::{Part, Thermometer};
 use super::{DetailSource, Details, OtherProcesses, ProcessList, ProcessUsage, Summary, Usage};
 use crate::ffi::mach::{CpuTicks, Host};
 use crate::ffi::sysctl;
@@ -130,12 +131,15 @@ pub struct CoreLoad {
     pub percent: f32,
 }
 
-/// What the CPU popup shows: each core's load, and the processes using the most CPU.
+/// What the CPU popup shows: how hot the CPU is, each core's load, and the processes using the
+/// most CPU.
 pub struct CpuDetails {
     host: Host,
     kinds: Vec<CoreKind>,
     /// Each core's ticks at the previous call.
     core_baseline: Option<Vec<CpuTicks>>,
+    /// `None` on a Mac without CPU temperature sensors.
+    thermometer: Option<Thermometer>,
 }
 
 impl CpuDetails {
@@ -144,6 +148,7 @@ impl CpuDetails {
             host: Host::current(),
             kinds: core_kinds(),
             core_baseline: None,
+            thermometer: Thermometer::new(Part::Cpu),
         }
     }
 }
@@ -163,6 +168,7 @@ impl CpuDetails {
 impl DetailSource for CpuDetails {
     fn collect(&mut self, process_limit: usize) -> Details {
         Details {
+            temperature: self.thermometer.as_ref().and_then(Thermometer::read),
             summary: self.core_groups().map(Summary::CoreGroups),
             processes: Some(busiest(ProcessTable::read().by_cpu(), process_limit)),
         }

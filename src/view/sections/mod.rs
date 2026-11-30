@@ -7,7 +7,11 @@ mod memory;
 mod network;
 
 use super::process_list::{MAX_LINES, write_process_list};
+use super::text::write_temperature;
 use crate::metrics::{Details, Kind, Reading};
+
+/// The temperature line and the blank line after it.
+const TEMPERATURE_LINES: usize = 2;
 
 /// The text of one section.
 pub trait SectionView: Sync {
@@ -33,6 +37,15 @@ pub trait SectionView: Sync {
     /// The marks put before the two directions of traffic in the process list.
     fn direction_marks(&self) -> (char, char) {
         ('↓', '↑')
+    }
+}
+
+/// Writes how hot the section's part of the Mac is, and a blank line. Writes nothing on a Mac
+/// that does not report it.
+fn write_temperature_lines(text: &mut String, details: &Details) {
+    if let Some(temperature) = details.temperature {
+        write_temperature(text, temperature);
+        text.push_str("\n\n");
     }
 }
 

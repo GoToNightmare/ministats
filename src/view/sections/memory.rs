@@ -84,6 +84,7 @@ mod tests {
     #[test]
     fn the_breakdown_comes_before_the_processes() {
         let details = Details {
+            temperature: None,
             summary: Some(Summary::Memory(breakdown())),
             processes: Some(ProcessList {
                 top: vec![ProcessUsage {
@@ -122,6 +123,7 @@ mod tests {
             usage: Usage::Bytes(1 << 20),
         };
         let details = Details {
+            temperature: None,
             summary: Some(Summary::Memory(breakdown())),
             processes: Some(ProcessList {
                 top: vec![process; MAX_ROWS],

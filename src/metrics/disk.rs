@@ -91,6 +91,7 @@ impl DetailSource for TopProcesses {
             .rates
             .advance(totals, MIN_LISTED_BYTES_PER_SECOND, process_limit);
         Details {
+            temperature: None,
             summary: None,
             processes: ranked.map(|ranked| ranked.into_process_list(&table, Usage::Throughput)),
         }

@@ -1,4 +1,5 @@
 //! IOKit: the registry of drivers and devices, which is where the GPU publishes its statistics.
+//! Talking to one of those drivers, the sensor chip's, is in [`super::smc`].
 
 use std::ffi::{CStr, c_char, c_int};
 use std::ptr;
@@ -31,6 +32,11 @@ unsafe extern "C" {
 pub struct IoObject(u32);
 
 impl IoObject {
+    /// The handle itself, for the other bindings that take one.
+    pub(super) fn as_raw(&self) -> u32 {
+        self.0
+    }
+
     /// One property of a registry entry, copied out.
     pub fn property(&self, key: &CfOwned) -> Option<CfOwned> {
         // SAFETY: `self.0` is a valid registry entry and `key` a valid string. The result is

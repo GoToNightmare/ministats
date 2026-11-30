@@ -197,6 +197,7 @@ impl DetailSource for TopProcesses {
         let processes =
             ranked.map(|ranked| ranked.into_process_list(&ProcessTable::read(), Usage::Throughput));
         Details {
+            temperature: None,
             summary: None,
             processes,
         }

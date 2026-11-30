@@ -129,6 +129,7 @@ impl DetailSource for MemoryDetails {
         // `top` cuts its own name column short, so the names come from the process table.
         let table = ProcessTable::read();
         Details {
+            temperature: None,
             summary: self.breakdown(in_processes).map(Summary::Memory),
             processes: Some(heaviest(&sizes, process_limit, |pid| table.name_of(pid))),
         }

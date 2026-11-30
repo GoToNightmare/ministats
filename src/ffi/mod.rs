@@ -7,4 +7,5 @@ pub mod core_foundation;
 pub mod dispatch;
 pub mod iokit;
 pub mod mach;
+pub mod smc;
 pub mod sysctl;

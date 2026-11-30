@@ -1,12 +1,13 @@
-//! GPU: how busy it is, and which processes are using it.
+//! GPU: how busy it is, how hot it is, and which processes are using it.
 //!
-//! Both come from what the graphics driver publishes in the IOKit registry: the device's
+//! The load comes from what the graphics driver publishes in the IOKit registry: the device's
 //! utilisation, and the GPU time used so far by each app's connection to it.
 
 use std::collections::HashMap;
 
 use super::processes::ProcessTable;
 use super::rates::{ProcessRates, Totals};
+use super::temperature::{Part, Thermometer};
 use super::{DetailSource, Details, Usage};
 use crate::ffi::core_foundation::CfOwned;
 use crate::ffi::iokit;
@@ -59,13 +60,24 @@ impl GpuMeter {
     }
 }
 
-/// The processes using the most GPU time, as a percentage of the time that passed.
-#[derive(Default)]
-pub struct TopProcesses {
+/// What the GPU popup shows: how hot the GPU is, and the processes using the most GPU time, as
+/// a percentage of the time that passed.
+pub struct GpuDetails {
     rates: ProcessRates,
+    /// `None` on a Mac without GPU temperature sensors.
+    thermometer: Option<Thermometer>,
 }
 
-impl DetailSource for TopProcesses {
+impl GpuDetails {
+    pub fn new() -> Self {
+        GpuDetails {
+            rates: ProcessRates::default(),
+            thermometer: Thermometer::new(Part::Gpu),
+        }
+    }
+}
+
+impl DetailSource for GpuDetails {
     fn collect(&mut self, process_limit: usize) -> Details {
         let minimum = MIN_LISTED_PERCENT * NANOSECONDS_PER_SECOND_PER_PERCENT;
         let ranked = self.rates.advance(read_gpu_time(), minimum, process_limit);
@@ -75,6 +87,7 @@ impl DetailSource for TopProcesses {
             })
         });
         Details {
+            temperature: self.thermometer.as_ref().and_then(Thermometer::read),
             summary: None,
             processes,
         }

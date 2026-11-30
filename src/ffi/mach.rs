@@ -24,6 +24,13 @@ unsafe extern "C" {
     fn vm_deallocate(task: u32, address: usize, size: usize) -> c_int;
 }
 
+/// This process's own task port, which is how a process names itself to the kernel.
+pub(super) fn task_self() -> u32 {
+    // SAFETY: the system sets this once, before any of this program's code runs, and it never
+    // changes afterwards.
+    unsafe { mach_task_self_ }
+}
+
 /// Ticks spent in each CPU state, summed over all cores, since boot. The counters are 32-bit
 /// and wrap around.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -142,7 +149,7 @@ impl Host {
         // not used again.
         unsafe {
             vm_deallocate(
-                mach_task_self_,
+                task_self(),
                 info as usize,
                 info_count as usize * mem::size_of::<i32>(),
             )

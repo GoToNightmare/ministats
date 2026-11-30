@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use crate::metrics::{Throughput, Usage};
+use crate::metrics::{Temperature, Throughput, Usage};
 
 const GIBIBYTE: f64 = (1u64 << 30) as f64;
 const MEBIBYTE: f64 = (1u64 << 20) as f64;
@@ -79,6 +79,16 @@ pub fn write_usage(text: &mut String, usage: Usage, direction_marks: (char, char
         Usage::Bytes(bytes) => write_memory(text, bytes),
         Usage::Throughput(throughput) => write_throughput(text, direction_marks, Some(throughput)),
     }
+}
+
+/// Writes how hot a part of the Mac is, such as `Temperature  65 °C average, 71 °C hottest`:
+/// all of the part's sensors together, and the hottest one.
+pub fn write_temperature(text: &mut String, temperature: Temperature) {
+    let _ = write!(
+        text,
+        "Temperature  {:.0} °C average, {:.0} °C hottest",
+        temperature.average, temperature.hottest
+    );
 }
 
 /// At most `max_chars` characters of `text`, cut on a character boundary.
@@ -184,6 +194,25 @@ mod tests {
         text.clear();
         write_memory(&mut text, (1 << 30) + (1 << 29));
         assert_eq!(text, " 1.5 GB");
+    }
+
+    #[test]
+    fn a_temperature_is_whole_degrees() {
+        let mut text = String::new();
+        let temperature = Temperature {
+            average: 64.6,
+            hottest: 70.5,
+        };
+        write_temperature(&mut text, temperature);
+        assert_eq!(text, "Temperature  65 °C average, 70 °C hottest");
+
+        text.clear();
+        let hot = Temperature {
+            average: 99.6,
+            hottest: 104.2,
+        };
+        write_temperature(&mut text, hot);
+        assert_eq!(text, "Temperature  100 °C average, 104 °C hottest");
     }
 
     #[test]
